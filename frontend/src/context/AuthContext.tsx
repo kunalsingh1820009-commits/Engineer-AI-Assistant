@@ -3,6 +3,7 @@ import { User } from '../types/index.js';
 import { api, getAuthToken, setAuthToken, removeAuthToken } from '../services/api.js';
 
 interface AuthContextType {
+
   user: User | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;

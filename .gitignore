@@ -1,15 +1,21 @@
-# Dependencies
-node_modules/
-
-# Environment files - NEVER PUSH
+# Environment files and secrets
 .env
 .env.*
+**/.env
+**/.env.*
+
+# Allow example files
 !.env.example
+!**/.env.example
+
+# Dependencies
+node_modules/
+**/node_modules/
 
 # Build files
 dist/
 build/
-.vite/
+coverage/
 
 # Database files
 *.db
@@ -21,3 +27,8 @@ build/
 
 # OS files
 .DS_Store
+Thumbs.db
+
+# Editors
+.vscode/
+.idea/

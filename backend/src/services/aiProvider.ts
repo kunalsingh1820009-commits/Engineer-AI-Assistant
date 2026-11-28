@@ -1,3 +1,10 @@
+import dotenv from 'dotenv';
+import path from 'path';
+
+// Load environment variables from cwd and backend/.env
+dotenv.config();
+dotenv.config({ path: path.resolve(process.cwd(), 'backend', '.env') });
+
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant';
   content: string;
@@ -15,10 +22,10 @@ export class GroqProvider implements AIProvider {
   private primaryModel: string;
   private fallbackModels: string[];
 
-  constructor(apiKey?: string, model: string = 'qwen/qwen3.8-27b') {
+  constructor(apiKey?: string, model: string = 'openai/gpt-oss-120b') {
     this.apiKey = apiKey || process.env.GROQ_API_KEY || '';
     this.primaryModel = model;
-    this.fallbackModels = ['openai/gpt-oss-120b', 'groq/compound', 'groq/compound-mini'];
+    this.fallbackModels = ['openai/gpt-oss-20b', 'qwen/qwen3.8-27b', 'allam-2-7b'];
   }
 
   isAvailable(): boolean {
@@ -35,12 +42,14 @@ export class GroqProvider implements AIProvider {
 
     for (const model of modelsToTry) {
       try {
-        const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        const tokenLimit = model.includes('qwen') ? Math.min(options?.maxTokens ?? 800, 800) : (options?.maxTokens ?? 2048);
+        let res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             'Authorization': `Bearer ${this.apiKey.trim()}`
           },
+          signal: AbortSignal.timeout(25000),
           body: JSON.stringify({
             model,
             messages: messages.map((m) => ({
@@ -48,14 +57,50 @@ export class GroqProvider implements AIProvider {
               content: m.content
             })),
             temperature: options?.temperature ?? 0.7,
-            max_tokens: options?.maxTokens ?? 2048
+            max_tokens: tokenLimit
           })
         });
 
         if (!res.ok) {
           const errData = await res.json().catch(() => ({}));
           const errMsg = (errData as any)?.error?.message || `HTTP ${res.status}: ${res.statusText}`;
-          throw new Error(`Groq (${model}) error: ${errMsg}`);
+
+          // If rate limited with retry hint, wait and retry once
+          if (res.status === 429 && errMsg.includes('try again in')) {
+            const match = errMsg.match(/try again in ([0-9.]+)m?s/);
+            let waitMs = 700;
+            if (match) {
+              const val = parseFloat(match[1]);
+              waitMs = errMsg.includes('ms') ? Math.ceil(val) + 150 : Math.ceil(val * 1000) + 200;
+            }
+            if (waitMs > 0 && waitMs <= 4000) {
+              console.log(`[GroqProvider] Rate limit hit for ${model}. Waiting ${waitMs}ms before retrying...`);
+              await new Promise((resolve) => setTimeout(resolve, waitMs));
+              res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Authorization': `Bearer ${this.apiKey.trim()}`
+                },
+                signal: AbortSignal.timeout(25000),
+                body: JSON.stringify({
+                  model,
+                  messages: messages.map((m) => ({
+                    role: m.role,
+                    content: m.content
+                  })),
+                  temperature: options?.temperature ?? 0.7,
+                  max_tokens: tokenLimit
+                })
+              });
+            }
+          }
+
+          if (!res.ok) {
+            const retryErrData = await res.json().catch(() => ({}));
+            const retryErrMsg = (retryErrData as any)?.error?.message || errMsg;
+            throw new Error(`Groq (${model}) error: ${retryErrMsg}`);
+          }
         }
 
         const data = (await res.json()) as any;
@@ -80,10 +125,10 @@ export class GeminiProvider implements AIProvider {
   private primaryModel: string;
   private fallbackModels: string[];
 
-  constructor(apiKey?: string, model: string = 'gemini-2.5-flash') {
+  constructor(apiKey?: string, model: string = 'gemma-4-31b-it') {
     this.apiKey = apiKey || process.env.GEMINI_API_KEY || '';
     this.primaryModel = model;
-    this.fallbackModels = ['gemini-flash-latest', 'gemini-2.5-pro', 'gemini-flash-lite-latest', 'gemini-3.5-flash'];
+    this.fallbackModels = ['gemini-flash-latest', 'gemma-4-26b-a4b-it'];
   }
 
   isAvailable(): boolean {
@@ -127,6 +172,7 @@ export class GeminiProvider implements AIProvider {
 
     for (const model of modelsToTry) {
       try {
+        const cleanModel = model.replace(/^models\//, '');
         const body: any = {
           contents,
           generationConfig: {
@@ -142,10 +188,11 @@ export class GeminiProvider implements AIProvider {
         }
 
         const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${this.apiKey.trim()}`,
+          `https://generativelanguage.googleapis.com/v1beta/models/${cleanModel}:generateContent?key=${this.apiKey.trim()}`,
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
+            signal: AbortSignal.timeout(20000),
             body: JSON.stringify(body)
           }
         );

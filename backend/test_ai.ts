@@ -10,5 +10,4 @@ async function test() {
     console.error('AI Error:', err);
   }
 }
-
 test();

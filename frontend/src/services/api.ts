@@ -1,4 +1,4 @@
-const API_BASE = '/api';
+const API_BASE = 'https://engineer-ai-assistant-2026.onrender.com/api';
 
 export function getAuthToken(): string | null {
   return localStorage.getItem('engineer_ai_token');

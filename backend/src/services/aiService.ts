@@ -35,20 +35,28 @@ export class AIService {
   private extractJson<T = any>(rawText: string, fallback: T): any {
     try {
       let cleaned = (rawText || '').trim();
-      if (cleaned.startsWith('```')) {
-        cleaned = cleaned.replace(/^```[a-zA-Z0-9_-]*\n?/, '').replace(/\n?```$/, '').trim();
-      }
+      cleaned = cleaned.replace(/^```[a-zA-Z0-9_-]*\s*\n?/, '').replace(/\n?```\s*$/, '').trim();
       const firstBrace = cleaned.indexOf('{');
       const lastBrace = cleaned.lastIndexOf('}');
       if (firstBrace !== -1 && lastBrace !== -1 && lastBrace >= firstBrace) {
-        cleaned = cleaned.substring(firstBrace, lastBrace + 1);
-        return JSON.parse(cleaned);
+        const candidate = cleaned.substring(firstBrace, lastBrace + 1);
+        try {
+          return JSON.parse(candidate);
+        } catch {
+          const fixed = candidate.replace(/,\s*([}\]])/g, '$1');
+          return JSON.parse(fixed);
+        }
       }
       const firstBracket = cleaned.indexOf('[');
       const lastBracket = cleaned.lastIndexOf(']');
       if (firstBracket !== -1 && lastBracket !== -1 && lastBracket >= firstBracket) {
-        cleaned = cleaned.substring(firstBracket, lastBracket + 1);
-        return JSON.parse(cleaned);
+        const candidate = cleaned.substring(firstBracket, lastBracket + 1);
+        try {
+          return JSON.parse(candidate);
+        } catch {
+          const fixed = candidate.replace(/,\s*([}\]])/g, '$1');
+          return JSON.parse(fixed);
+        }
       }
       return JSON.parse(cleaned);
     } catch {
@@ -185,36 +193,11 @@ You MUST respond with ONLY a valid JSON object matching this exact schema:
           }))
         };
       }
-    } catch (err) {
+      throw new Error('AI returned an unstructured response that could not be parsed into the code analysis schema.');
+    } catch (err: any) {
       console.error('[AIService] analyzeCodeComprehensive error:', err);
+      throw new Error(`Code analysis failed: ${err.message || err}`);
     }
-
-    // Reliable fallback if AI fails or formatting was unusual
-    return {
-      explanation: {
-        summary: 'Program processes input data to compute and return desired output.',
-        howItWorksStepByStep: [
-          'The program initializes variables.',
-          'It executes loop iterations or conditional statements.',
-          'It formats and delivers the final result.'
-        ],
-        importantVariables: ['Main input variables and loop counters'],
-        importantFunctions: ['Entry point function'],
-        controlFlow: 'Standard control flow from start to termination.',
-        inputHandling: 'Inputs read via arguments or standard input stream.',
-        outputGeneration: 'Output printed to console or returned to caller.',
-        edgeCasesToConsider: ['Zero/Null values', 'Empty sequences', 'Extreme integer limits']
-      },
-      debugging: {
-        hasIssues: false,
-        issues: [],
-        correctedCode: code
-      },
-      testCases: [
-        { testCaseNumber: 1, scenario: 'Normal Case', input: 'Standard typical input', expectedOutput: 'Expected regular output', reason: 'Basic sanity check' },
-        { testCaseNumber: 2, scenario: 'Edge Case', input: '0 or empty input', expectedOutput: 'Graceful handling or default', reason: 'Edge case check' }
-      ]
-    };
   }
 
   /**
@@ -319,24 +302,11 @@ You MUST respond with ONLY a valid JSON object matching this schema:
           optimizationDetails: parsed.isOptimal ? undefined : (parsed.optimizationDetails || undefined)
         };
       }
-    } catch (err) {
+      throw new Error('AI returned an unstructured response that could not be parsed into the complexity schema.');
+    } catch (err: any) {
       console.error('[AIService] analyzeComplexityAndImprovement error:', err);
+      throw new Error(`Complexity analysis failed: ${err.message || err}`);
     }
-
-    return {
-      timeComplexity: 'O(n)',
-      timeReason: 'Executes a single linear traversal over the input elements.',
-      spaceComplexity: 'O(1)',
-      spaceReason: 'Only constant scalar loop variables are maintained in memory.',
-      bottlenecks: 'Main iteration loop.',
-      isOptimal: true,
-      approach1Simple: {
-        name: 'Linear Approach',
-        timeComplexity: 'O(n)',
-        spaceComplexity: 'O(1)',
-        explanation: 'Processes elements sequentially with minimal memory overhead.'
-      }
-    };
   }
 
   /**
@@ -400,23 +370,21 @@ Respond ONLY with a valid JSON object matching this structure:
         { role: 'user', content: `Error message: ${errorMessage}` }
       ], { temperature: 0.2, maxTokens: 1024 });
 
-      return this.extractJson(aiResult.text, {
-        meaning: `Error encountered: ${errorMessage}`,
-        whyItHappened: 'The runtime encountered an unexpected state or invalid operation.',
-        commonCauses: ['Invalid data types or unhandled edge cases', 'Unsatisfied preconditions or null access'],
-        howToFix: 'Check line numbers in the stack trace and validate inputs.',
-        codeExample: '// Add guard conditions or try/catch handling',
-        preventionTips: ['Validate function arguments', 'Use type checks and assertions']
-      });
-    } catch {
-      return {
-        meaning: `Error encountered: ${errorMessage}`,
-        whyItHappened: 'The runtime encountered an unexpected state or invalid operation.',
-        commonCauses: ['Invalid data types or unhandled edge cases', 'Unsatisfied preconditions or null access'],
-        howToFix: 'Check line numbers in the stack trace and validate inputs.',
-        codeExample: '// Add guard conditions or try/catch handling',
-        preventionTips: ['Validate function arguments', 'Use type checks and assertions']
-      };
+      const parsed = this.extractJson(aiResult.text, null);
+      if (parsed && parsed.meaning && parsed.whyItHappened && parsed.howToFix) {
+        return {
+          meaning: parsed.meaning,
+          whyItHappened: parsed.whyItHappened,
+          commonCauses: Array.isArray(parsed.commonCauses) ? parsed.commonCauses : [],
+          howToFix: parsed.howToFix,
+          codeExample: parsed.codeExample || '// See fix instructions',
+          preventionTips: Array.isArray(parsed.preventionTips) ? parsed.preventionTips : []
+        };
+      }
+      throw new Error('AI response could not be parsed into the error explanation schema.');
+    } catch (err: any) {
+      console.error('[AIService] explainError error:', err);
+      throw new Error(`Error explanation failed: ${err.message || err}`);
     }
   }
 

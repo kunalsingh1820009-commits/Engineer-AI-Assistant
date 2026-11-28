@@ -2,7 +2,10 @@ import initSqlJs, { Database as SqlJsDatabase } from 'sql.js';
 import fs from 'fs';
 import path from 'path';
 
-const dataDir = path.resolve(process.cwd(), 'data');
+// Locate database directory whether running from root or backend/
+const rootBackendData = path.resolve(process.cwd(), 'backend', 'data');
+const cwdData = path.resolve(process.cwd(), 'data');
+const dataDir = fs.existsSync(rootBackendData) ? rootBackendData : cwdData;
 if (!fs.existsSync(dataDir)) {
   fs.mkdirSync(dataDir, { recursive: true });
 }

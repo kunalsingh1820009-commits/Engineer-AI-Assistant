@@ -16,15 +16,17 @@ export const AIChatPage: React.FC = () => {
   const [messages, setMessages] = useState<any[]>([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [mode, setMode] = useState<'beginner' | 'coder' | 'interview' | 'exam'>('coder');
   const chatBottomRef = useRef<HTMLDivElement>(null);
 
   const samplePrompts = [
-    'What is inheritance?',
-    'Explain black holes simply.',
-    'What is the capital of Japan?',
-    'Write a C++ palindrome program.',
-    'Give me a biryani recipe.',
-    'Write an email to my professor.'
+    'What is data?',
+    'Explain DBMS normalization.',
+    'Write a Java program for inheritance.',
+    'Explain binary search with an example.',
+    'What is artificial intelligence?',
+    'Explain the difference between TCP and UDP.',
+    'Give me five interview questions about Java.'
   ];
 
   const loadHistory = async () => {
@@ -62,7 +64,7 @@ export const AIChatPage: React.FC = () => {
     setLoading(true);
 
     try {
-      const res = await api.sendMessage(text.trim(), 'coder');
+      const res = await api.sendMessage(text.trim(), mode);
       setMessages((prev) => [...prev, res]);
     } catch (err: any) {
       showToast(err.message || 'Failed to get response', 'error');
@@ -128,18 +130,49 @@ export const AIChatPage: React.FC = () => {
           <div>
             <h1 style={{ fontSize: '16px', fontWeight: 700, margin: 0 }}>AI Assistant</h1>
             <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: 0 }}>
-              General-purpose conversational assistant
+              Knowledgeable engineering tutor & mentor
             </p>
           </div>
         </div>
 
-        <button
-          onClick={handleNewChat}
-          className="btn-secondary"
-          style={{ fontSize: '13px', padding: '6px 14px' }}
-        >
-          <Plus size={15} /> New Chat
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <div style={{ display: 'flex', gap: '4px', backgroundColor: '#f1f5f9', padding: '3px', borderRadius: '8px' }}>
+            {[
+              { id: 'coder', label: '💻 Coder' },
+              { id: 'beginner', label: '🧑‍🏫 Beginner' },
+              { id: 'interview', label: '🎯 Interview' },
+              { id: 'exam', label: '📝 Exam' }
+            ].map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setMode(m.id as any)}
+                style={{
+                  padding: '5px 10px',
+                  fontSize: '12px',
+                  fontWeight: mode === m.id ? 700 : 500,
+                  borderRadius: '6px',
+                  backgroundColor: mode === m.id ? '#ffffff' : 'transparent',
+                  color: mode === m.id ? 'var(--primary)' : 'var(--text-muted)',
+                  boxShadow: mode === m.id ? 'var(--shadow-xs)' : 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease'
+                }}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+
+          <button
+            onClick={handleNewChat}
+            className="btn-secondary"
+            style={{ fontSize: '13px', padding: '6px 14px' }}
+          >
+            <Plus size={15} /> New Chat
+          </button>
+        </div>
       </div>
 
       {/* Messages Scroll Area */}
